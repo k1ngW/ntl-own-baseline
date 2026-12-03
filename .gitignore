@@ -1,0 +1,9 @@
+# 缓存与大文件
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+
+# 生成物（notebook 由 build_notebook.py 生成到 ../notebooks/）
+../../notebooks/
+*.parquet
+*.log
