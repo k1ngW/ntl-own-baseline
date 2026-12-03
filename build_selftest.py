@@ -8,7 +8,7 @@ DST = BASE / "notebooks" / "kit-selftest"
 DST.mkdir(parents=True, exist_ok=True)
 name = "kit-selftest"
 
-cells = []
+cells = ["import os; os.makedirs('kit', exist_ok=True)"]
 order = ["kit/__init__.py", "kit/io.py", "kit/cv.py", "kit/structure.py", "kit/twoway.py", "kit/blend.py", "kit/selftest.py"]
 for rel in order:
     src = (OWN / rel).read_text(encoding="utf-8")

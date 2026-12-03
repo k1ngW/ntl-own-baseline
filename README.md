@@ -14,6 +14,8 @@ text -> char_wb 3-5 gram TF-IDF (66,363 维) -> 逻辑回归(multinomial, C=2) -
 
 ## 3. 结果（2026-12-03，Kaggle CPU，约 90 秒）
 
+> **工具自测**：`kit` 五个块的断言全部通过，记录见 [results/kit-selftest-2026-12-03.md](results/kit-selftest-2026-12-03.md)。
+
 | 指标 | 值 |
 |---|---|
 | 分组 CV balanced accuracy（OOF） | **0.2993** |

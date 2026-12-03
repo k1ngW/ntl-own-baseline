@@ -16,16 +16,23 @@ import pandas as pd
 from kit import blend, cv, io, structure, twoway
 
 
-def _make_leaky(n_groups=40, per_group=6, n_cls=3, d=20, seed=0):
-    """构造"组内同源"的数据：组偏移 + 类别偏移。随机折会泄漏组偏移。"""
+def _make_leaky(n_groups=40, per_group=6, n_cls=3, d=20, seed=0,
+                group_scale=8.0, class_scale=1.0, noise=0.5):
+    """构造「组内同源」数据：组偏移远大于类别偏移。
+
+    这样随机折可以「记住这一组」而作弊（同组样本同时出现在训练和验证），
+    分组折必须靠类别均值泛化到没见过的组 —— 两者差距就是泄漏的大小。
+    """
     rng = np.random.default_rng(seed)
     G = rng.normal(size=(n_groups, d))
-    M = rng.normal(size=(n_cls, d)) * 3.0
+    M = rng.normal(size=(n_cls, d)) * class_scale
     X, y, g = [], [], []
     for gi in range(n_groups):
-        for _ in range(per_group):
-            c = rng.integers(n_cls)
-            X.append(G[gi] * 2.0 + M[c] + rng.normal(size=d) * 0.5)
+        # 组内类别平衡：模拟本赛「每个 prompt 恰含每个模型一条」的结构，
+        # 这样类别均值可以把组偏移「吸收」进去 —— 泄漏正是从这里来的
+        for j in range(per_group):
+            c = j % n_cls
+            X.append(G[gi] * group_scale + M[c] + rng.normal(size=d) * noise)
             y.append(c)
             g.append(gi)
     return np.array(X), np.array(y), np.array(g)
@@ -50,8 +57,8 @@ def test_cv():
     mk = lambda: LogisticRegression(max_iter=500)
     _, _, _, ba_rand = cv.cv_predict(mk, X, y, groups=g, grouped=False)
     _, _, _, ba_grp = cv.cv_predict(mk, X, y, groups=g, grouped=True)
-    print(f"[cv] random={ba_rand:.3f} grouped={ba_grp:.3f} (random 应对更高=泄漏)")
-    assert ba_rand > ba_grp, "leaky random CV should look better"
+    print(f"[cv] random={ba_rand:.3f} grouped={ba_grp:.3f} (random 应显著更高=泄漏)")
+    assert ba_rand >= ba_grp + 0.05, f"no visible leak: rand={ba_rand:.3f} grp={ba_grp:.3f}"
     print("[cv] ok")
 
 
