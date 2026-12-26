@@ -4,8 +4,6 @@
 
 ---
 
----
-
 ## 0. Reading room
 
 **This note studies the public solutions; it does not submit.**
@@ -50,7 +48,7 @@ and which hyper-parameter was merely re-tuned.
 
 We reconstruct every increment from the public write-ups of its author, put it into a single
 "evidence-stack" frame, and confront it with a replication ledger from our own runs
-(95 submissions; 23 attempts at ≥0.74).
+(87 logged submissions; 23 attempts at ≥0.74).
 The pattern that emerges is consistent:
 
 1. **The single largest lever is the evidence source, not the learner.** Surface stylometry saturates
