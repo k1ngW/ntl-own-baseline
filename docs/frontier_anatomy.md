@@ -352,7 +352,7 @@ ledger = [
 df = pd.DataFrame(ledger, columns=["run", "claimed", "measured", "outcome"])
 print(df.to_string(index=False))
 
-ok = sum(1 for c, m, o in ledger if o.startswith("ok"))
+ok = sum(1 for r in ledger if r[3].startswith("ok"))
 timeouts = sum(1 for *_, o in ledger if o == "timeout")
 errors = sum(1 for *_, o in ledger if o == "runtime error")
 deg = sum(1 for *_, o in ledger if o.startswith("degraded"))
