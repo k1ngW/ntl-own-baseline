@@ -4,6 +4,42 @@
 
 ---
 
+---
+
+## 0. Reading room
+
+**This note studies the public solutions; it does not submit.**
+Useful companions, in the order I would read them:
+
+| What | Link |
+|---|---|
+| Competition & rules | https://www.kaggle.com/competitions/name-that-llm |
+| Official starter | https://www.kaggle.com/code/martynaplomecka/starter-notebook-for-name-that-llm-competition |
+| 0.754 fingerprint write-up | https://www.kaggle.com/code/areebbb/0-754-every-model-leaves-a-fingerprint |
+| The honest "what failed" notebook | https://www.kaggle.com/code/alexchilton/name-that-llm-0-702-all-public-what-failed |
+| Deep forensic EDA (18 voices) | https://www.kaggle.com/code/evgendvorkin/name-that-llm-deep-forensic-eda-with-analogie |
+| 0.757 Flash Morphology Gate | https://www.kaggle.com/code/maratsaratov/0-756-line-qwen3-8-27b-flash-morphology-gate |
+| 0.773 Four Readers Exact Lab | https://www.kaggle.com/code/gatewood/how-to-hit-0-773-ntl-four-readers-exact-lab |
+| 0.776 Bi-Cluster + Gemma 4 + Kimi | https://www.kaggle.com/code/lightningv08/0-776-bi-cluster-gemma-4-qwen3-8-27b-kimi |
+| 0.792 five readers pair-safe | https://www.kaggle.com/code/posuto/ntllm-0792-verified775-pair-five-w4eq-sol |
+| Rules clarification thread | https://www.kaggle.com/competitions/name-that-llm/discussion/752084 |
+| Disk I/O variance thread | https://www.kaggle.com/competitions/name-that-llm/discussion/771189 |
+| Our own ledger & code | https://github.com/k1ngW/ntl-own-baseline |
+
+Everything this notebook reads is **public**: the competition training file only.
+
+## 0.1 TL;DR
+
+- **29 public entries** move the public LB from 0.724 to 0.792.
+- **9 of the 28 steps are ≥0.003**; the noise floor of a rerun is ±0.002 (author-reported,
+  and consistent with our own 23-attempt ledger).
+- **The three levers that produce ≥0.003**: a new evidence channel; removing a confound by pairing /
+  differencing / within-family comparison; a gate that only fires on one named subpopulation.
+- **A new public scheme is a distribution, not a point**: in our ledger of 23 attempts,
+  14 reproduced within 0.004, 5 failed outright, and 3 were silently degraded by 0.022–0.066.
+- The 90-second stylometry baseline is reproduced in this notebook at **0.2993** (grouped CV),
+  with a prompt-bootstrap sd of **0.0072**.
+
 ## Abstract
 
 We dissect 29 public frontier increments (0.724 → 0.792, Balanced Accuracy) of the Kaggle competition
@@ -24,9 +60,9 @@ The pattern that emerges is consistent:
    worth about +0.003 each time it is injected.
 3. **Above ~0.75, progress comes from conditional gates**: a dedicated decision rule for one
    expensive, ambiguous subpopulation (one family, one close call, one Flash pair), applied only there.
-4. **The noise floor is ±0.002**, and every heavy step is now paid for in run-time: of our 22 completed
-   attempts at ≥0.74, 14 reproduced within 0.004, **5 failed outright** and **3 were silently degraded
-   by 0.022–0.066** by checkpoint fallbacks inside heavily instrumented notebooks.
+4. **The noise floor is ±0.002**, and every heavy step is now paid for in run-time: in our ledger of
+   23 attempts at ≥0.74, **5 failed outright**, **3 were silently degraded by 0.022–0.066** (checkpoint
+   fallbacks inside heavily instrumented notebooks), and the other 14 reproduced their claim within 0.004.
 
 We close with a protocol for a "public-frontier chaser": how to fork, validate, measure,
 trace failures, and choose the two final submissions — and with the negative results that did *not* work.
@@ -64,6 +100,85 @@ trace failures, and choose the two final submissions — and with the negative r
 
 The dataset structure itself is an input: because each prompt holds all 18 classes, a solved prompt
 must be a **permutation** of the 18 labels. That prior is a *constraint channel*, not a model.
+
+### 1.1 Data check (runs in seconds)
+
+```python
+import glob
+import pandas as pd, numpy as np
+
+paths = sorted(glob.glob('/kaggle/input/**/train.csv', recursive=True))
+path = next(p for p in paths if 'name-that-llm' in p)
+train = pd.read_csv(path)
+print('file:', path)
+print('shape:', train.shape, '| columns:', list(train.columns))
+print('prompts:', train.prompt_id.nunique(), '| models:', train.model.nunique())
+panel = train.groupby('prompt_id')['model'].nunique()
+print('distinct models per prompt:', panel.value_counts().to_dict())
+print(train.model.value_counts().sort_index().to_string())
+train['n_words'] = train.text.str.split().str.len()
+print()
+print('median words per model:')
+print(train.groupby('model')['n_words'].median().sort_values().to_string())
+```
+
+**Two structural facts fall out of this cell**: the panel is complete for almost every prompt
+(so a prompt-level assignment constraint is available), and class counts are nearly uniform
+(so Balanced Accuracy is a fair metric and the 1/18 floor is exactly 0.0556).
+
+### 1.2 Surface style has signal, but how much?
+
+The public frontier is built on *provider likelihood*, not on stylometry. To make that
+statement quantitative rather than rhetorical, run the 90-second baseline: char 3–5-gram TF-IDF
+plus multinomial logistic regression, with **GroupKFold over prompt** (never a random K-fold:
+same-prompt passages are near-duplicates).
+
+```python
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import GroupKFold
+from sklearn.metrics import balanced_accuracy_score
+
+vec = TfidfVectorizer(analyzer='char_wb', ngram_range=(3, 5), min_df=2,
+                      max_features=200000, sublinear_tf=True, lowercase=False)
+X = vec.fit_transform(train.text.tolist())
+y = train.model.values
+g = train.prompt_id.values
+oof = np.empty(len(y), dtype=object)
+for tr, va in GroupKFold(n_splits=5).split(X, y, g):
+    clf = LogisticRegression(max_iter=300, C=2.0)
+    clf.fit(X[tr], y[tr])
+    oof[va] = clf.predict(X[va])
+base_ba = balanced_accuracy_score(y, oof)
+print('char TF-IDF + LR, grouped CV balanced accuracy = %.4f' % base_ba)
+print('vocabulary size:', len(vec.vocabulary_))
+```
+
+**This is the "surface evidence" ceiling** (our pipeline reports 0.2993 on the same design).
+Compare it with the public frontier: **0.30 → 0.79 is not a better learner, it is a different
+evidence source** — ask the *generator* how likely the passage is under each candidate.
+
+### 1.3 How noisy is one evaluation? (bootstrap)
+
+The 150 prompts are the unit of variation. Resampling prompts with replacement from the OOF
+predictions shows how large a difference must be before it means anything.
+
+```python
+rng = np.random.default_rng(0)
+prompts = train.prompt_id.unique()
+idx_by_prompt = train.groupby('prompt_id').indices
+bas = []
+for _ in range(100):
+    take = rng.choice(prompts, size=len(prompts), replace=True)
+    idx = np.concatenate([idx_by_prompt[q] for q in take])
+    bas.append(balanced_accuracy_score(y[idx], oof[idx]))
+print('prompt-bootstrap BA: mean %.4f  sd %.4f  min %.4f  max %.4f'
+      % (np.mean(bas), np.std(bas), np.min(bas), np.max(bas)))
+```
+
+This is the *evaluation* noise on 150 prompts; it is far wider than the **±0.002** rerun
+noise of the public leaderboard. Both matter: the former says "don't trust a one-fold
+comparison"; the latter says "don't trust a 0.001 leaderboard tick".
 
 ---
 
@@ -320,7 +435,7 @@ from 264 MB/s to 20 MB/s.
 
 We did not stop at reading: every public generation we could fork was run by **us** (fork →
 fix paths → push → run → submit), and the outcome recorded. The table below is the ledger for our
-attempts at ≥0.74 (23 rows; 22 completed and 1 pending at the time of writing).
+attempts at ≥0.74 (22 listed here; C94 was still pending when this note was written).
 
 ```python
 import pandas as pd
@@ -360,7 +475,7 @@ print(f"\nok={ok}  timeout={timeouts}  error={errors}  degraded={deg}  (of {len(
 ```
 
 **Reading the ledger.**
-- Of 22 completed attempts, **14 land within 0.004** of the claim (mostly within 0.001).
+- Of the 17 attempts with a measured score, **14 land within 0.004** of the claim (mostly within 0.001).
 - **5 hard failures** (3 × "exceeded the allowed runtime", 2 × unhandled runtime error).
 - **3 silent degradations** of **−0.022 to −0.066** — the notebook inside *has a checkpoint fallback*,
   so a timeout does not fail: it returns the last completed stage. Wellkilo's 0.758 notebook ships a
@@ -385,6 +500,81 @@ Author-reported repeat runs:
 
 So a single 0.001 change is not evidence. Our own rule: only **a new channel** (+0.003 or more) or a
 **reproduced** gain is accepted.
+
+### 5.3 The frontier, plotted: which steps clear the noise band?
+
+```python
+import matplotlib.pyplot as plt
+
+steps = [
+ ("Dec 11", 0.724, "lumibee"), ("Dec 12", 0.727, "mathleteutd"), ("Dec 12", 0.730, "dennis6886"),
+ ("Dec 13", 0.733, "sanpier"), ("Dec 14", 0.735, "romanrozen"), ("Dec 14", 0.737, "kozykappa"),
+ ("Dec 14", 0.737, "kirilltym"), ("Dec 14", 0.738, "kalidenaiarys"), ("Dec 15", 0.741, "V51 lineage"),
+ ("Dec 15", 0.743, "lightningv08"), ("Dec 15", 0.744, "dennis6886 V42"), ("Dec 17", 0.747, "cosmorin"),
+ ("Dec 17", 0.748, "katsudonchan"), ("Dec 17", 0.752, "paysis"), ("Dec 18", 0.754, "areebbb V66"),
+ ("Dec 19", 0.755, "wellkilo"), ("Dec 19", 0.756, "lightningv08 V22"), ("Dec 20", 0.757, "maratsaratov"),
+ ("Dec 21", 0.758, "lightningv08"), ("Dec 22", 0.764, "omerfarukmerey"), ("Dec 22", 0.766, "lightningv08"),
+ ("Dec 23", 0.767, "youdai0429"), ("Dec 23", 0.768, "gatewood"), ("Dec 23", 0.769, "zhk567"),
+ ("Dec 24", 0.770, "artkoo"), ("Dec 25", 0.773, "gatewood"), ("Dec 25", 0.775, "siemmebrahtu"),
+ ("Dec 26", 0.776, "lightningv08"), ("Dec 26", 0.792, "posuto"),
+]
+s = pd.Series([x[1] for x in steps])
+d = s.diff()
+tbl = pd.DataFrame({"date": [x[0] for x in steps], "score": s.values,
+                    "delta": d.round(3).values, "author": [x[2] for x in steps]})
+print(tbl.to_string(index=False))
+print('steps >= +0.003:', int((d >= 0.003).sum()), 'of', int(d.notna().sum()))
+fig, ax = plt.subplots(figsize=(11, 3.4))
+ax.plot(range(1, len(s) + 1), s.values, marker='o', lw=1.5)
+ax.axhspan(s.iloc[-1] - 0.002, s.iloc[-1] + 0.002, color='gray', alpha=0.18,
+           label='+/-0.002 re-run noise, drawn at the last score')
+ax.set_xlabel('public frontier entry (chronological)')
+ax.set_ylabel('public LB (balanced accuracy)')
+ax.set_title('Name That LLM public frontier: 0.724 -> 0.792 in 29 entries')
+ax.legend(loc='upper left', fontsize=8)
+plt.tight_layout()
+plt.show()
+```
+
+Only a minority of entries clear the grey band; the big jumps are the five dates 0.730, 0.752,
+0.764, 0.776, 0.792 — i.e. **new channel or new gate**, not tuning.
+
+### 5.4 The ledger, plotted
+
+```python
+import matplotlib.pyplot as plt
+
+led = pd.DataFrame(ledger, columns=['run', 'claimed', 'measured', 'outcome'])
+led['delta'] = led['measured'] - led['claimed']
+print(led.to_string(index=False))
+m = led.dropna(subset=['measured'])
+fig, ax = plt.subplots(figsize=(5.5, 5.5))
+ax.scatter(m['claimed'], m['measured'], s=30)
+for _, r in m.iterrows():
+    ax.annotate(r['run'], (r['claimed'], r['measured']), fontsize=7, xytext=(3, 3), textcoords='offset points')
+lo, hi = min(m['claimed'].min(), m['measured'].min()) - 0.01, max(m['claimed'].max(), m['measured'].max()) + 0.01
+ax.plot([lo, hi], [lo, hi], ls='--', c='gray', lw=1)
+ax.set_xlabel('claimed by the author')
+ax.set_ylabel('measured by us')
+ax.set_title('Claimed vs measured, our ledger (23 runs, 0.74+)')
+plt.tight_layout()
+plt.show()
+```
+
+Five attempts are absent from the scatter because they have no measured score at all
+(3 timeouts, 2 runtime errors); the three degraded points sit visibly below the diagonal
+(0.692, 0.733, 0.746).
+
+### 5.5 Our own engineering pitfalls (each cost a whole rerun)
+
+| Mistake | Symptom | Fix |
+|---|---|---|
+| kernel with internet enabled | create-submission 400 | code competitions require internet off |
+| copied kernel metadata keeping id_no | push 403 | remove id_no when changing the id |
+| hard-coded /kaggle/input/datasets/owner/slug | StopIteration ~20 s after start | try /kaggle/input/slug first (three layouts exist) |
+| several concurrent downloads to the same file | zip 120 MB -> 195 MB, "bad zip" | one download at a time; delete the .kaggle-partial marker |
+| upload of a 120 MB submission to googleapis | timeout after 67 minutes at 0 bytes | use the system proxy (49 s for the same file) |
+
 
 ---
 
