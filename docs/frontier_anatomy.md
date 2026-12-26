@@ -69,6 +69,21 @@ trace failures, and choose the two final submissions — and with the negative r
 
 ---
 
+
+### Contributions
+
+1. **A 29-entry timeline** of the public frontier with step sizes; only **9 of the 28 steps** clear the
+   author-reported ±0.002 re-run noise band.
+2. **A five-knob frame** — evidence channel, feature granularity, constraint, de-confounding,
+   integration policy (plus information propagation) — in which every step is described the same way.
+3. **A 23-attempt replication ledger** (forks run and scored by us) and a failure taxonomy:
+   timeout, runtime error, silent degradation, over-claim.
+4. **A reproducible stylometry baseline (0.2993)** and a **prompt-bootstrap estimate of evaluation
+   noise (sd 0.0072)**, both computed inside this notebook.
+5. **An operational protocol** for a public-frontier chaser, including the final-submission buffer.
+
+---
+
 ## 中文摘要（给中文读者）
 
 本文拆解 Kaggle *name-that-llm* 公开区从 0.724 到 0.792 的 28 步演进。核心结论：
@@ -651,6 +666,7 @@ clean. "Which one will survive a rerun" is not visible from the title.
 - The "five knobs" frame is our abstraction, not the authors' own description.
 - We did not re-derive the exact OOF tables (they are the authors' own hold-out), so a part of the
   "why" is an inference from the code, not from a controlled experiment.
+- The ±0.002 re-run noise is **author-reported**; we did not run a controlled repeat-submission experiment.
 
 ## 10. Credits and sources
 
