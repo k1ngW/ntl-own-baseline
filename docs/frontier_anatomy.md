@@ -72,8 +72,8 @@ trace failures, and choose the two final submissions — and with the negative r
 
 1. **A 29-entry timeline** of the public frontier with step sizes; only **9 of the 28 steps** clear the
    author-reported ±0.002 re-run noise band.
-2. **A five-knob frame** — evidence channel, feature granularity, constraint, de-confounding,
-   integration policy (plus information propagation) — in which every step is described the same way.
+2. **A six-knob frame** — evidence channel, feature granularity, constraint, de-confounding,
+   integration policy, information propagation — in which every step is described the same way.
 3. **A 23-attempt replication ledger** (forks run and scored by us) and a failure taxonomy:
    timeout, runtime error, silent degradation, over-claim.
 4. **A reproducible stylometry baseline (0.2993)** and a **prompt-bootstrap estimate of evaluation
@@ -195,7 +195,7 @@ comparison"; the latter says "don't trust a 0.001 leaderboard tick".
 
 ---
 
-## 2. A frame: the evidence stack has five knobs
+## 2. A frame: the evidence stack has six knobs
 
 For a passage x and candidate label y, all public top solutions evaluate
 
@@ -204,7 +204,7 @@ For a passage x and candidate label y, all public top solutions evaluate
 
 where the aggregate is assembled under one of several *constraints* (global argmax, per-prompt
 assignment with exact-one rules, per-family re-ranking, gated re-scoring).
-Reading the 28 write-ups, five knobs recur:
+Reading the 29 entries, six knobs recur:
 
 | Knob | What it does | Example |
 |---|---|---|
@@ -661,7 +661,7 @@ clean. "Which one will survive a rerun" is not visible from the title.
 
 - Dates/claims come from public write-ups; scores on the public LB may differ from final private LB.
 - Our ledger covers what we attempted (23 subjects); it is not a random sample.
-- The "five knobs" frame is our abstraction, not the authors' own description.
+- The "six knobs" frame is our abstraction, not the authors' own description.
 - We did not re-derive the exact OOF tables (they are the authors' own hold-out), so a part of the
   "why" is an inference from the code, not from a controlled experiment.
 - The ±0.002 re-run noise is **author-reported**; we did not run a controlled repeat-submission experiment.
