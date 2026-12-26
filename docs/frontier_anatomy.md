@@ -2,6 +2,8 @@
 
 **Author:** weywuy (吴宜伟) · 2026-12-26 · Study note for the Kaggle Code Competition *name-that-llm*.
 
+**Kaggle notebook (runnable):** https://www.kaggle.com/code/weywuy/ntl-frontier-anatomy
+
 ---
 
 ## 0. Reading room
