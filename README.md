@@ -10,11 +10,12 @@
 | 同一比赛公开方案上限（截至 2026-12-26） | **0.792** |
 | 我们复现公开方案的实际成绩 | **0.775**（top ~6%，11587 队） |
 
-**两条可查的东西**
+**可查的东西**
 
 1. **方法论结论**：0.30 → 0.73 的差距不在模型，在**证据源**——用生成器自身的似然打分，而不是看文风。见 [docs/why-030-vs-073.md](docs/why-030-vs-073.md)。
 2. **迭代拆解**：把 0.724→0.792 每一代改了哪个常量、为什么涨、噪声多大，全部记录在 [docs/迭代思路.md](docs/迭代思路.md)；
 3. **论文级拆解**（2026-12-26）：[docs/frontier_anatomy.md](docs/frontier_anatomy.md)（Kaggle 可运行版：https://www.kaggle.com/code/weywuy/ntl-frontier-anatomy ） —— 29 步前沿的诞生机制、噪声、复现失败分类与操作协议，附 [notebook](notebooks/frontier_anatomy.ipynb)。
+4. **经验库**：[kaggle-engineering-notes](https://github.com/k1ngW/kaggle-engineering-notes) —— 0.663→0.814 思路改进历程、9 条原子教训、4 个复盘、3 个执行流程、V16 0814 源码解构（52 模块地图）。
 
 **仓库里有什么**
 
