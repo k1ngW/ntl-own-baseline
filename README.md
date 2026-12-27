@@ -25,6 +25,7 @@
 | `kit/` | 五个可复用块（io / cv / structure / twoway / blend）+ 合成数据自测 |
 | `experiments/` | 证据源对照实验（likelihood probe） |
 | `docs/` | 方法论文档、迭代拆解、比赛经验、简历文案 |
+| `exercises/e001_prompt_dp/` | E001 练习：prompt_dp 组后验独立复写 + 合成单测（5 tests 通过） |
 | `results/` | 每次运行的结果记录 |
 | `.github/workflows/` | CI：每次 push 跑 kit 自测 |
 
